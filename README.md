@@ -2,6 +2,20 @@
 
 Android 串口辅助库，使用 Java、JNI 和 POSIX termios。最低支持 Android API 19。设备系统及 SELinux 仍需授予应用访问串口的权限。
 
+## 使用
+
+	dependencyResolutionManagement {
+		repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+		repositories {
+			mavenCentral()
+			maven { url 'https://jitpack.io' }
+		}
+	}
+    
+    dependencies {
+	        implementation 'com.github.AlexFugui:AndroidSerialPort:V2.0-pre'
+	}
+
 ## 工具链
 
 - Gradle 8.6、Android Gradle Plugin 8.4.0、JDK 17
