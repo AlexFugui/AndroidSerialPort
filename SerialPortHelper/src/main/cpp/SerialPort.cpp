@@ -1,20 +1,15 @@
-//
-// Created by alex on 2021/1/14.
-//
-
-#include <fcntl.h>
-#include <termios.h>
-#include <unistd.h>
-
 #include "include/SerialPort.h"
 
-SerialPort::SerialPort() {}
+#include <cerrno>
+#include <fcntl.h>
+#include <new>
+#include <poll.h>
+#include <sys/eventfd.h>
+#include <termios.h>
+#include <time.h>
+#include <unistd.h>
 
-SerialPort::SerialPort(const char *path) {
-    SerialPort::path = path;
-}
-
-speed_t SerialPort::getBaudrate(int baudrate) {
+static speed_t getBaudrate(int baudrate) {
     switch (baudrate) {
         case 0:
             return B0;
@@ -83,176 +78,117 @@ speed_t SerialPort::getBaudrate(int baudrate) {
     }
 }
 
-int SerialPort::setSpeed(int fd, int speed) {
-    speed_t b_speed;
-    struct termios cfg;
-    b_speed = getBaudrate(speed);
-    if (tcgetattr(fd, &cfg)) {
-        LOGE("[%s] tcgetattr invocation method failed!", path);
-        close(fd);
-        return FALSE;
-    }
-
-    cfmakeraw(&cfg);
-    cfsetispeed(&cfg, b_speed);
-    cfsetospeed(&cfg, b_speed);
-
-    if (tcsetattr(fd, TCSANOW, &cfg)) {
-        LOGE("[%s] tcsetattr invocation method failed!", path);
-        close(fd);
-        return FALSE;
-    }
-    return TRUE;
+static int64_t nowMs() {
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<int64_t>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
 }
 
-int SerialPort::setParity(int fd, int databits, int stopbits, char parity) {
-    struct termios options;
-    if (tcgetattr(fd, &options) != 0) {
-        LOGE("[%s] The method tcgetattr exception!", path);
-        return FALSE;
-    }
-    options.c_cflag &= ~CSIZE;
-    switch (databits)                                           /* Set data bits */
-    {
-        case 7:
-            options.c_cflag |= CS7;
-            break;
-        case 8:
-            options.c_cflag |= CS8;
-            break;
-        default:
-            LOGE("[%s] Unsupported data size!", path);
-            return FALSE;
-    }
+SerialPort::~SerialPort() {
+    if (fd >= 0) close(fd);
+    if (wake >= 0) close(wake);
+}
+
+bool SerialPort::openPort(const char* path, int baud, int bits, int stops, int parity) {
+    const auto speed = getBaudrate(baud);
+    if (speed == static_cast<speed_t>(-1) || (bits != 7 && bits != 8)
+            || (stops != 1 && stops != 2)) return false;
+    tcflag_t flags = bits == 7 ? CS7 : CS8;
+    if (stops == 2) flags |= CSTOPB;
     switch (parity) {
-        case 'n':
-        case 'N':
-            options.c_cflag &= ~PARENB;                         /* Clear parity enable */
-            options.c_iflag &= ~INPCK;                          /* Enable parity checking */
-            break;
-        case 'o':
-        case 'O':
-            options.c_cflag |= (PARODD | PARENB);               /* Set odd checking */
-            options.c_iflag |= INPCK;                           /* Disnable parity checking */
-            break;
-        case 'e':
-        case 'E':
-            options.c_cflag |= PARENB;                          /* Enable parity */
-            options.c_cflag &= ~PARODD;                         /* Transformation even checking */
-            options.c_iflag |= INPCK;                           /* Disnable parity checking */
-            break;
-        case 'S':
-        case 's':  /*as no parity*/
-            options.c_cflag &= ~PARENB;
-            options.c_cflag &= ~CSTOPB;
-            break;
-        default:
-            LOGE("[%s] Unsupported parity!", path);
-            return FALSE;
+        case 'n': case 'N': case 's': case 'S': break;
+        case 'e': case 'E': flags |= PARENB; break;
+        case 'o': case 'O': flags |= PARENB | PARODD; break;
+        default: return false;
     }
-    /* 设置停止位*/
-    switch (stopbits) {
-        case 1:
-            options.c_cflag &= ~CSTOPB;
-            break;
-        case 2:
-            options.c_cflag |= CSTOPB;
-            break;
-        default:
-            LOGE("[%s] Unsupported stop bits!", path);
-            return FALSE;
-    }
-    /* Set input parity option */
-    if (parity != 'n')
-        options.c_iflag |= INPCK;
-    tcflush(fd, TCIFLUSH);
-    options.c_cc[VTIME] = 150;                                  /* Set timeout to 15 seconds */
-    options.c_cc[VMIN] = 0;                                     /* Update the options and do it NOW */
-    if (tcsetattr(fd, TCSANOW, &options) != 0) {
-        LOGE("[%s] The method tcsetattr exception!", path);
-        return FALSE;
-    }
-    return TRUE;
+
+    wake = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    if (wake < 0) return false;
+    fd = open(path, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+    termios cfg{};
+    if (fd < 0 || tcgetattr(fd, &cfg) != 0) return false;
+    cfmakeraw(&cfg);
+    cfg.c_cflag &= ~(CSIZE | PARENB | PARODD | CSTOPB);
+    cfg.c_cflag |= flags | CREAD | CLOCAL;
+    if (flags & PARENB) cfg.c_iflag |= INPCK;
+    else cfg.c_iflag &= ~INPCK;
+    cfg.c_cc[VMIN] = 1;
+    cfg.c_cc[VTIME] = 0;
+    return cfsetispeed(&cfg, speed) == 0 && cfsetospeed(&cfg, speed) == 0
+            && tcsetattr(fd, TCSANOW, &cfg) == 0;
 }
 
-int SerialPort::openSerialPort(SerialPortConfig config) {
-    isClose = false;
-    fd = open(path, O_RDWR);
-    if (fd < 0) {
-        LOGE("[%s] Error to read port file!", path);
-        return FALSE;
+bool SerialPort::setMode(int mode) {
+    if (mode == 0) return true;
+    termios cfg{};
+    if (tcgetattr(fd, &cfg) != 0) return false;
+    if (mode == 1) {
+        cfg.c_lflag &= ~(ICANON | ECHO | ECHOE | ISIG);
+        cfg.c_oflag &= ~OPOST;
+    } else if (mode == 2) {
+        cfg.c_lflag |= ICANON | ECHO | ECHOE | ISIG;
+        cfg.c_oflag |= OPOST;
+    } else {
+        return false;
     }
-
-    if (!setSpeed(fd, config.baudrate)) {
-        LOGE("[%s] Set Speed Error!", path);
-        return FALSE;
-    }
-    if (!setParity(fd, config.databits, config.stopbits, config.parity)) {
-        LOGE("[%s] Set Parity Error!", path);
-        return FALSE;
-    }
-    LOGD("[%s] Open device Success!", path);
-    return TRUE;
+    return tcsetattr(fd, TCSANOW, &cfg) == 0;
 }
 
-int SerialPort::readData(BYTE *data, int size) {
+void SerialPort::cancel() {
+    // Leave the event readable so both pending readers and writers see cancellation.
+    const uint64_t value = 1;
+    while (write(wake, &value, sizeof(value)) < 0 && errno == EINTR) {}
+}
 
-    int ret, retval;
-    fd_set rfds;
-    ret = 0;
-
-    if (isClose) return 0;
-    for (int i = 0; i < size; i++) {
-        data[i] = static_cast<char>(0xFF);
-    }
-    FD_ZERO(&rfds);     //清空集合
-    FD_SET(fd, &rfds);  //把要检测的句柄fd加入到集合里
-    // TODO Async operation. Thread blocking.
-    if (FD_ISSET(fd, &rfds)) {
-        FD_ZERO(&rfds);
-        FD_SET(fd, &rfds);
-        retval = select(fd + 1, &rfds, NULL, NULL, NULL);
-        if (retval == -1) {
-            LOGE("[%s] Select error!", path);
-        } else if (retval) {
-            ret = static_cast<int>(read(fd, data, static_cast<size_t>(size)));
-        } else {
-            LOGE("[%s] Select timeout!", path);
+int SerialPort::waitFor(short events, int64_t deadline) const {
+    pollfd fds[] = {{fd, events, 0}, {wake, POLLIN, 0}};
+    for (;;) {
+        int timeout = -1;
+        if (deadline >= 0) {
+            const int64_t left = deadline - nowMs();
+            if (left <= 0) return ETIMEDOUT;
+            timeout = static_cast<int>(left);
         }
+        const int result = poll(fds, 2, timeout);
+        if (result < 0 && errno == EINTR) continue;
+        if (result < 0) return errno;
+        if (result == 0) return ETIMEDOUT;
+        if (fds[1].revents) return ECANCELED;
+        // Drain final incoming bytes even if the peer also hung up.
+        if (events == POLLIN && (fds[0].revents & POLLIN)) return 0;
+        if (fds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) return EIO;
+        if (fds[0].revents & events) return 0;
     }
-    if (isClose) close(fd);
-    return ret;
 }
 
-int SerialPort::writeData(BYTE *data, int len) {
-    int result;
-    result = static_cast<int>(write(fd, data, static_cast<size_t>(len)));
-    return TRUE;
+int SerialPort::readData(int capacity) {
+    if (capacity <= 0 || capacity > 65536) return -EINVAL;
+    if (capacity > bufferSize) {
+        std::unique_ptr<uint8_t[]> next(new (std::nothrow) uint8_t[capacity]);
+        if (!next) return -ENOMEM;
+        buffer = std::move(next);
+        bufferSize = capacity;
+    }
+    for (;;) {
+        const int error = waitFor(POLLIN, -1);
+        if (error) return -error;
+        const int n = static_cast<int>(read(fd, buffer.get(), capacity));
+        if (n > 0) return n;
+        if (n == 0) return -EIO;
+        if (errno != EAGAIN && errno != EINTR) return -errno;
+    }
 }
 
-int SerialPort::setMode(int mode) {
-    struct termios options;
-    if (tcgetattr(fd, &options) != 0) {
-        LOGE("[%s] The method tcgetattr exception!", path);
-        return FALSE;
+int SerialPort::writeData(const uint8_t* bytes, int length, int timeoutMs, int& written) {
+    written = 0;
+    const int64_t deadline = nowMs() + timeoutMs;
+    while (written < length) {
+        const int error = waitFor(POLLOUT, deadline);
+        if (error) return error;
+        const int n = static_cast<int>(write(fd, bytes + written, length - written));
+        if (n > 0) written += n;
+        else if (n == 0) return EIO;
+        else if (errno != EAGAIN && errno != EINTR) return errno;
     }
-    if (mode != 0) {
-        if (mode == 1) {
-            options.c_lflag &= ~(ICANON | ECHO | ECHOE | ISIG);   //input
-            options.c_oflag &= ~OPOST;                            //out put
-        } else if (mode == 2) {
-            options.c_lflag |= (ICANON | ECHO | ECHOE | ISIG);    //input
-            options.c_oflag |= OPOST;                             //out put
-        }
-        if (tcsetattr(fd, TCSANOW, &options) != 0) {
-            LOGE("[%s] The method tcsetattr exception!", path);
-            return FALSE;
-        }
-    }
-    return TRUE;
-}
-
-void SerialPort::closePort() {
-    LOGD("[%s] Close device!", path);
-    isClose = true;
+    return 0;
 }

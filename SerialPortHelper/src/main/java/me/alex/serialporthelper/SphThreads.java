@@ -1,63 +1,59 @@
 package me.alex.serialporthelper;
 
-/**
- * ================================================
- * Description:
- * <p>
- * Created by Alex on 2021/1/14
- * <p>
- * 页面内容介绍:
- * <p>
- * ================================================
- */
+import java.io.IOException;
+import java.util.concurrent.atomic.AtomicLong;
+
 public class SphThreads {
-    private SerialPortJNI serialPort;
+    interface FailureListener {
+        void failed(Exception error);
+    }
 
-    /**
-     * 读数据线程
-     */
-    private Thread readThread;
+    private final SerialPortJNI port;
+    private final SphDataProcess processor;
+    private final FailureListener onFailure;
+    private final Thread readThread;
+    private final AtomicLong received;
+    private volatile boolean stopped;
 
-    /**
-     * 数据处理
-     */
-    private SphDataProcess processingData;
+    public SphThreads(SerialPortJNI port, SphDataProcess processor) {
+        this(port, processor, error -> {
+            processor.close();
+            port.closePort();
+        }, new AtomicLong());
+        start();
+    }
 
-    public SphThreads(SerialPortJNI serialPort, SphDataProcess processingData) {
-        this.serialPort = serialPort;
-        this.processingData = processingData;
-        readThread = new Thread(new ReadThread());
+    SphThreads(SerialPortJNI port, SphDataProcess processor, FailureListener listener, AtomicLong received) {
+        this.port = port;
+        this.processor = processor;
+        onFailure = listener;
+        this.received = received;
+        readThread = new Thread(new ReadThread(), "SerialPort-Read");
+    }
+
+    void start() {
         readThread.start();
     }
 
-    /**
-     * 数据读取线程
-     */
     public class ReadThread implements Runnable {
-
-        @Override
-        public void run() {
-            while (!readThread.isInterrupted()) {
-                // 创建数据接收数组
-                processingData.createReadBuff();
-                // 读取数据
-                byte[] bytes = serialPort.readPort(processingData.getMaxSize());
-                if (bytes != null) {
-                    int revLength = bytes.length;
-                    if (revLength > 0) {
-                        processingData.processingRecData(bytes, revLength);
-                    }
+        @Override public void run() {
+            try {
+                while (!stopped) {
+                    byte[] bytes = port.readChecked(processor.getMaxSize());
+                    if (bytes == null || stopped) return;
+                    received.addAndGet(bytes.length);
+                    processor.acceptOwned(bytes);
                 }
+            } catch (IOException | RuntimeException e) {
+                if (!stopped) onFailure.failed(e);
             }
         }
     }
 
-    /**
-     * 停止线程
-     */
     public void stop() {
-        if (readThread != null) {
-            readThread.interrupt();
-        }
+        stopped = true;
+        processor.close();
+        readThread.interrupt();
+        port.closePort();
     }
 }

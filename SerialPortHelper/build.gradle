@@ -1,20 +1,24 @@
 apply plugin: 'com.android.library'
-apply plugin: 'com.github.dcendents.android-maven'
+apply plugin: 'maven-publish'
 group = 'com.github.AlexFugui'
+version = System.getenv('VERSION') ?: 'local-SNAPSHOT'
 
 tasks.withType(JavaCompile) {
     options.encoding = "UTF-8"
 }
 
 android {
-    compileSdkVersion 30
-    buildToolsVersion "30.0.3"
+    compileSdkVersion 34
+    ndkVersion '25.2.9519653'
+    buildFeatures {
+        buildConfig = true
+    }
 
     defaultConfig {
         minSdkVersion 19
-        targetSdkVersion 30
-        versionCode 1
-        versionName "1.0"
+        ndk {
+            abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
+        }
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles "consumer-rules.pro"
@@ -26,13 +30,30 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
-    sourceSets {
-        main {
-            jniLibs.srcDirs = ['libs']
+    externalNativeBuild {
+        cmake {
+            path file('src/main/cpp/CMakeLists.txt')
+            version '3.22.1'
+        }
+    }
+    namespace 'me.alex.serialporthelper'
+    publishing {
+        singleVariant('release')
+    }
+}
+
+publishing {
+    publications {
+        release(MavenPublication) {
+            artifactId = 'AndroidSerialPort'
+            afterEvaluate {
+                from components.release
+            }
         }
     }
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     implementation fileTree(dir: "libs", include: ["*.jar"])
 }

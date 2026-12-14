@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#6200EE</color>
-    <color name="colorPrimaryDark">#3700B3</color>
-    <color name="colorAccent">#03DAC5</color>
+    <color name="colorPrimary">#3157D5</color>
+    <color name="colorPrimaryDark">#2443B5</color>
+    <color name="colorAccent">#3F63D8</color>
+    <color name="page_background">#F3F5F9</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="text_primary">#1C2434</color>
+    <color name="text_secondary">#536581</color>
+    <color name="text_log">#DCE6F7</color>
+    <color name="log_background">#172033</color>
+    <color name="status_disconnected">#A3ADBC</color>
+    <color name="status_connected">#22A06B</color>
 </resources>

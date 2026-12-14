@@ -43,7 +43,7 @@ public class PortDemo {
 
             @Override
             public void onReceiveData(PortData data) {
-                Log.i(TAG, data.getCommandsHex());
+                Log.d(TAG, "RX bytes=" + data.size());
             }
 
             @Override

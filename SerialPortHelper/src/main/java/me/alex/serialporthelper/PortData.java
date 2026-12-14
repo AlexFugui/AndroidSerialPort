@@ -2,47 +2,42 @@ package me.alex.serialporthelper;
 
 import java.nio.charset.StandardCharsets;
 
-/**
- * ================================================
- * Description:
- * <p>
- * Created by Alex on 2021/1/14
- * <p>
- * 页面内容介绍:
- * <p>
- * ================================================
- */
+/** 不可变的接收快照。 */
 public class PortData {
-    /**
-     * 串口发送或者返回的命令
-     */
-    private byte[] commands;
-
-    /**
-     * 串口发送或者返回的命令(hex)
-     */
-    private String commandsHex;
-
-    /**
-     * 串口发送或者返回的命令(ascii)
-     */
-    private String commandsASCII;
+    private final byte[] commands;
+    private volatile String hex;
+    private volatile String text;
 
     public PortData(byte[] commands) {
-        this.commands = commands;
-        this.commandsHex = DataUtils.encodeHexString(commands);
-        this.commandsASCII = new String(commands, StandardCharsets.UTF_8);
+        this(commands, false);
+    }
+
+    private PortData(byte[] bytes, boolean owned) {
+        commands = owned ? bytes : bytes.clone();
+    }
+
+    static PortData takeOwnership(byte[] bytes) {
+        return new PortData(bytes, true);
+    }
+
+    public int size() {
+        return commands.length;
     }
 
     public byte[] getCommands() {
-        return commands;
+        return commands.clone();
     }
 
     public String getCommandsHex() {
-        return commandsHex;
+        String value = hex;
+        if (value == null) hex = value = DataUtils.encodeHexString(commands);
+        return value;
     }
 
+    /** 保留旧接口的 UTF-8 解码行为。 */
     public String getCommandsASCII() {
-        return commandsASCII;
+        String value = text;
+        if (value == null) text = value = new String(commands, StandardCharsets.UTF_8);
+        return value;
     }
 }

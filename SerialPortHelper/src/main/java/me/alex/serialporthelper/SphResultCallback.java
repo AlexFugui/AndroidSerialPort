@@ -1,25 +1,13 @@
 package me.alex.serialporthelper;
 
-/**
- * ================================================
- * Description:
- * <p>
- * Created by Alex on 2021/1/14
- * <p>
- * 页面内容介绍: 串口数据回调
- * <p>
- * ================================================
- */
 public interface SphResultCallback {
-    /**
-     * 收到的数据
-     *
-     * @param data 串口收到的数据
-     */
     void onReceiveData(PortData data);
 
-    /**
-     * 发送，收取完成
-     */
+    /** 当前接收回调完成，与发送结果或设备 ACK 无关。 */
     void onComplete();
+
+    /** 读失败、解析器异常或接收积压超限时会话已关闭。 */
+    default void onDisconnected(Exception reason) {}
+
+    default void onReconnected() {}
 }

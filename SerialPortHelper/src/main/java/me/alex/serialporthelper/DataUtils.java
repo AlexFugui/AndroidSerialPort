@@ -1,5 +1,7 @@
 package me.alex.serialporthelper;
 
+import java.util.Locale;
+
 /**
  * ================================================
  * Description:
@@ -11,6 +13,7 @@ package me.alex.serialporthelper;
  * ================================================
  */
 public class DataUtils {
+    private static final char[] HEX = "0123456789ABCDEF".toCharArray();
     /**
      * 判断奇数或偶数，位运算，最后一位是1则为奇数，为0是偶数
      *
@@ -38,8 +41,7 @@ public class DataUtils {
      * @return
      */
     public static String intToHex(int number) {
-        String st = Integer.toHexString(number).toUpperCase();
-        return String.format("%2s", st).replaceAll(" ", "0");
+        return decToHex(number).toUpperCase(Locale.ROOT);
     }
 
     /**
@@ -49,8 +51,7 @@ public class DataUtils {
      * @return
      */
     public static int byteToDec(byte b) {
-        String s = byteToHex(b);
-        return (int) hexToDec(s);
+        return b & 0xff;
     }
 
     /**
@@ -93,10 +94,7 @@ public class DataUtils {
      * @return
      */
     public static String byteToHex(byte num) {
-        char[] hexDigits = new char[2];
-        hexDigits[0] = Character.forDigit((num >> 4) & 0xF, 16);
-        hexDigits[1] = Character.forDigit((num & 0xF), 16);
-        return new String(hexDigits).toUpperCase();
+        return new String(new char[]{HEX[(num >>> 4) & 15], HEX[num & 15]});
     }
 
     /**
@@ -129,11 +127,13 @@ public class DataUtils {
         if (byteArray == null) {
             return "";
         }
-        StringBuffer hexStringBuffer = new StringBuffer();
-        for (int i = 0; i < byteArray.length; i++) {
-            hexStringBuffer.append(byteToHex(byteArray[i]));
+        char[] chars = new char[byteArray.length * 2];
+        int index = 0;
+        for (byte b : byteArray) {
+            chars[index++] = HEX[(b >>> 4) & 15];
+            chars[index++] = HEX[b & 15];
         }
-        return hexStringBuffer.toString().toUpperCase();
+        return new String(chars);
     }
 
     /**
@@ -143,14 +143,7 @@ public class DataUtils {
      * @return
      */
     public static String encodeHexString2(byte... byteArray) {
-        if (byteArray == null) {
-            return "";
-        }
-        StringBuffer hexStringBuffer = new StringBuffer();
-        for (int i = 0; i < byteArray.length; i++) {
-            hexStringBuffer.append(byteToHex(byteArray[i]));
-        }
-        return hexStringBuffer.toString().toUpperCase();
+        return encodeHexString(byteArray);
     }
 
     /**
@@ -165,7 +158,7 @@ public class DataUtils {
         }
         byte[] bytes = new byte[hexString.length() / 2];
         for (int i = 0; i < hexString.length(); i += 2) {
-            bytes[i / 2] = hexToByte(hexString.substring(i, i + 2));
+            bytes[i / 2] = (byte) ((toDigit(hexString.charAt(i)) << 4) | toDigit(hexString.charAt(i + 1)));
         }
         return bytes;
     }
@@ -181,7 +174,7 @@ public class DataUtils {
         if (hex.length() == 1) {
             hex = '0' + hex;
         }
-        return hex.toLowerCase();
+        return hex;
     }
 
     /**
@@ -201,11 +194,7 @@ public class DataUtils {
      * @return
      */
     public static String bytes2String(byte[] bytes) {
-        StringBuilder builder = new StringBuilder();
-        for (byte aByte : bytes) {
-            builder.append(String.format("%02X", aByte));
-        }
-        return builder.toString();
+        return encodeHexString(bytes);
     }
 }
 

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical">
+
+            <TextView
+                style="@style/Heading"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="@string/connection_settings" />
+
+            <Button
+                android:id="@+id/btn_refresh"
+                style="@style/Link"
+                android:text="@string/refresh" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical">
+            <EditText
+                android:id="@+id/et_device_path"
+                style="@style/Field"
+                android:hint="@string/manual_path_hint"
+                android:importantForAutofill="no"
+                android:inputType="textNoSuggestions"
+                android:maxLength="256"
+                android:singleLine="true" />
+            <Button
+                android:id="@+id/btn_devices"
+                style="@style/Link"
+                android:layout_marginStart="4dp"
+                android:text="@string/serial_device_list" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_device_hint"
+            style="@style/Label"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="20dp"
+            android:textSize="12sp" />
+
+        <TextView
+            style="@style/Label"
+            android:labelFor="@+id/sp_baud"
+            android:text="@string/baud_rate" />
+
+        <Spinner
+            android:id="@id/sp_baud"
+            style="@style/Picker" />
+
+        <TextView
+            style="@style/Label"
+            android:labelFor="@+id/sp_data_bits"
+            android:text="@string/data_bits" />
+
+        <Spinner
+            android:id="@id/sp_data_bits"
+            style="@style/Picker" />
+
+        <TextView
+            style="@style/Label"
+            android:labelFor="@+id/sp_parity"
+            android:text="@string/parity" />
+
+        <Spinner
+            android:id="@id/sp_parity"
+            style="@style/Picker" />
+
+        <TextView
+            style="@style/Label"
+            android:labelFor="@+id/sp_stop_bits"
+            android:text="@string/stop_bits" />
+
+        <Spinner
+            android:id="@id/sp_stop_bits"
+            style="@style/Picker" />
+
+        <Button
+            android:id="@+id/btn_open_close"
+            style="@style/Action"
+            android:layout_width="match_parent"
+            android:layout_marginTop="8dp"
+            android:text="@string/open_port" />
+    </LinearLayout>
+</ScrollView>

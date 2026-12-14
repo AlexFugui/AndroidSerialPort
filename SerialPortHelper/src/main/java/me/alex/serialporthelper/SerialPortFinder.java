@@ -37,15 +37,15 @@ public class SerialPortFinder {
         private String mDeviceRoot;
         Vector<File> mDevices = null;
 
-        public Vector<File> getDevices() {
+        public synchronized Vector<File> getDevices() {
             if (mDevices == null) {
                 mDevices = new Vector<File>();
                 File dev = new File("/dev");
                 File[] files = dev.listFiles();
+                if (files == null) return mDevices;
                 int i;
                 for (i = 0; i < files.length; i++) {
                     if (files[i].getAbsolutePath().startsWith(mDeviceRoot)) {
-                        Log.d(TAG, "Found new device: " + files[i]);
                         mDevices.add(files[i]);
                     }
                 }
@@ -62,22 +62,20 @@ public class SerialPortFinder {
 
     private Vector<Driver> mDrivers = null;
 
-    Vector<Driver> getDrivers() throws IOException {
+    synchronized Vector<Driver> getDrivers() throws IOException {
         if (mDrivers == null) {
-            mDrivers = new Vector<Driver>();
-            LineNumberReader r = new LineNumberReader(new FileReader("/proc/tty/drivers"));
-            String l;
-            while ((l = r.readLine()) != null) {
-                // Issue 3:
-                // Since driver name may contain spaces, we do not extract driver name with split()
-                String drivername = l.substring(0, 0x15).trim();
-                String[] w = l.split(" +");
-                if ((w.length >= 5) && (w[w.length - 1].equals("serial"))) {
-                    Log.d(TAG, "Found new driver " + drivername + " on " + w[w.length - 4]);
-                    mDrivers.add(new Driver(drivername, w[w.length - 4]));
+            Vector<Driver> drivers = new Vector<>();
+            try (LineNumberReader r = new LineNumberReader(new FileReader("/proc/tty/drivers"))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    if (line.length() < 21) continue;
+                    String[] fields = line.trim().split("\\s+");
+                    if (fields.length >= 5 && "serial".equals(fields[fields.length - 1])) {
+                        drivers.add(new Driver(line.substring(0, 21).trim(), fields[fields.length - 4]));
+                    }
                 }
             }
-            r.close();
+            mDrivers = drivers;
         }
         return mDrivers;
     }
@@ -97,8 +95,8 @@ public class SerialPortFinder {
                     devices.add(value);
                 }
             }
-        } catch (IOException e) {
-            e.printStackTrace();
+        } catch (IOException | SecurityException e) {
+            Log.w(TAG, "Serial device enumeration unavailable");
         }
         return devices.toArray(new String[devices.size()]);
     }
@@ -117,8 +115,8 @@ public class SerialPortFinder {
                     devices.add(device);
                 }
             }
-        } catch (IOException e) {
-            e.printStackTrace();
+        } catch (IOException | SecurityException e) {
+            Log.w(TAG, "Serial device enumeration unavailable");
         }
         return devices.toArray(new String[devices.size()]);
     }

@@ -3,15 +3,24 @@ tasks.withType(JavaCompile) {
     options.encoding = "UTF-8"
 }
 android {
-    compileSdkVersion 30
-    buildToolsVersion "30.0.2"
+    compileSdkVersion 34
+    buildFeatures {
+        buildConfig = true
+        viewBinding = true
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
 
     defaultConfig {
         applicationId "me.alex.androidserialport"
         minSdkVersion 19
-        targetSdkVersion 30
+        targetSdkVersion 34
         versionCode 1
-        versionName "1.0"
+        versionName "2.0"
+        vectorDrawables.useSupportLibrary = true
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -22,12 +31,15 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+    namespace 'me.alex.androidserialport'
 }
 
 dependencies {
     implementation fileTree(dir: "libs", include: ["*.jar"])
-    implementation 'androidx.appcompat:appcompat:1.3.0'
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.recyclerview:recyclerview:1.3.0'
 //    implementation project(path: ':SerialPortHelper')
 //    implementation 'me.alex:SerialPortHelper:1.0.0'
-    implementation 'com.github.AlexFugui:AndroidSerialPort:1.0.0'
+//    implementation 'com.github.AlexFugui:AndroidSerialPort:1.0.1'
+    implementation project(path: ':SerialPortHelper')
 }
